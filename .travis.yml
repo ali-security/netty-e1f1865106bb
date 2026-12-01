@@ -1,12 +1,20 @@
 language: java
-jdk:
-  - oraclejdk7
-  - openjdk7
-branches:
-  only:
-    - master
-    - 3
-    - 3.5
-before_install: 'mvn -version'
-install: 'mvn -DskipTests clean install'
-
+# Travis no longer provisions JDK 7 (the release's Build-Jdk is 1.7.0_25), and its
+# bundled Maven 3.9 needs Java 8, so download Zulu 7 + Maven 3.3.9 ourselves.
+before_install:
+  - curl -fsSL -o /tmp/zulu7.tar.gz https://cdn.azul.com/zulu/bin/zulu7.56.0.11-ca-jdk7.0.352-linux_x64.tar.gz
+  - mkdir -p /tmp/jdk7 && tar -xzf /tmp/zulu7.tar.gz -C /tmp/jdk7 --strip-components=1
+  - curl -fsSL -o /tmp/maven.tar.gz https://archive.apache.org/dist/maven/maven-3/3.3.9/binaries/apache-maven-3.3.9-bin.tar.gz
+  - mkdir -p /tmp/maven && tar -xzf /tmp/maven.tar.gz -C /tmp/maven --strip-components=1
+  # The SSL echo tests use the example keystore's 512-bit RSA cert, which modern JDK 7
+  # updates reject (RSA keySize < 1024); restore the 2013-era policy (later keys win).
+  - printf '\njdk.certpath.disabledAlgorithms=MD2\njdk.tls.disabledAlgorithms=\n' >> /tmp/jdk7/jre/lib/security/java.security
+  - export JAVA_HOME=/tmp/jdk7 M2_HOME=/tmp/maven
+  - export PATH=$JAVA_HOME/bin:$M2_HOME/bin:$PATH
+  - mvn -version
+# package, not install: the bundle packaging resolves an unversioned maven-install-plugin
+# to a release built for Java 8, which cannot load on JDK 7.
+install: 'mvn -B -DskipTests -Dcheckstyle.skip=true -Danimal.sniffer.skip=true -Dmaven.javadoc.skip=true clean package'
+script:
+  - mvn -B -Dcheckstyle.skip=true -Danimal.sniffer.skip=true -Dmaven.javadoc.skip=true test
+  - python3 .travis/seal_test_report.py

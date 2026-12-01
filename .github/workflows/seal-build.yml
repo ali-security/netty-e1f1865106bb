@@ -1,0 +1,32 @@
+name: seal-build
+# Build-and-pack only: the test suite runs on Travis (.travis.yml).
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Zulu JDK 7
+        run: curl -fsSL -o "$RUNNER_TEMP/zulu7.tar.gz" https://cdn.azul.com/zulu/bin/zulu7.56.0.11-ca-jdk7.0.352-linux_x64.tar.gz
+      - uses: actions/setup-java@v4
+        with:
+          distribution: jdkfile
+          jdkFile: ${{ runner.temp }}/zulu7.tar.gz
+          java-version: '7'
+          architecture: x64
+          cache: maven
+      - name: Install Maven 3.3.9
+        run: |
+          curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.3.9/binaries/apache-maven-3.3.9-bin.tar.gz | tar -xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/apache-maven-3.3.9/bin" >> "$GITHUB_PATH"
+      # buildNumber = short sha of the upstream release commit (netty-3.7.0.Final),
+      # which the pom's antrun step bakes into org.jboss.netty.util.Version.ID.
+      - name: Build jar
+        run: mvn -B -DskipTests -Dcheckstyle.skip=true -Danimal.sniffer.skip=true -Dmaven.javadoc.skip=true -DbuildNumber=5b2cb54 clean package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: netty-3.7.0.Final
+          path: target/netty-3.7.0.Final.jar
